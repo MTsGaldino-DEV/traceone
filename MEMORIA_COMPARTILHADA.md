@@ -282,3 +282,9 @@ números relevantes; não repetir todo o contexto ao usuário.
 - Correções: data do término gravada ao meio-dia UTC (antes 00:00Z aparecia com 1 dia a menos em UTC-3); prévia mostra "novos / já no sistema" (`contarServicosExistentes` em `lib/api.ts`); migration `046_forcado_preserva_matricula.sql` (COALESCE da matrícula no forçar) — rodada por Matheus à mão, verificada no banco.
 - A `038` do repositório está defasada vs. banco (permissões ADMIN/GESTOR/ALMOXARIFADO_211); a 046 parte da versão do banco. `supabase/migrations/` é ignorado pelo git.
 - `tsc --noEmit` passou. Datas já gravadas seguem com o deslocamento até nova importação.
+
+## Importar > Atribuições: sincronização por aviso — 16/12/2026 (Claude)
+
+- Causa do botão "Executar Sincronização (N)" travado: qualquer matrícula inválida (Recebedor fora de `colaboradores`) desabilitava o botão global. Na planilha de dez/26 eram matrículas "C" (terceiros, nunca entram no cadastro) e "E" novas ainda não cadastradas.
+- Decisão de Matheus: o botão global saiu. Cada aviso (Devolvidos, Reatribuições, Divergências) tem botão para sincronizar o grupo todo e, ao expandir, botão por linha. O aplicado sai da lista; o resultado soma num banner. Devolvidos pedem confirmação (exclusão). Inválidas e Preservados continuam sem ação.
+- Código: `CollapsibleList` ganhou props opcionais (outras abas intactas) e `applyGroup` em `importacao/page.tsx`; sem mudança em `syncAtribuicoes`/RPC. `tsc --noEmit` passou; não testado no navegador com dados reais.

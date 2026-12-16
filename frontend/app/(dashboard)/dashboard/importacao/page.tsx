@@ -519,27 +519,59 @@ function formatBR(iso: string): string {
 // ═══════════════════════════════════════════════════════════════════
 
 function CollapsibleList({
-  title, count, color, items,
+  title, count, color, items, applyAllLabel, onApplyAll, applyItemLabel, onApplyItem, busyId,
 }: {
-  title: string; count: number; color: string; items: { serial: string; detail: string }[];
+  title: string; count: number; color: string;
+  items: { id?: string; serial: string; detail: string }[];
+  /** Botão que sincroniza o aviso inteiro. */
+  applyAllLabel?: string;
+  onApplyAll?: () => void;
+  /** Botão por linha (aparece ao expandir o aviso). */
+  applyItemLabel?: string;
+  onApplyItem?: (id: string) => void;
+  /** Ação em andamento: "*" = aviso inteiro, senão o id da linha. null = nada. */
+  busyId?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   if (count === 0) return null;
+  const busy = busyId != null;
   return (
     <div className={`rounded-xl border overflow-hidden ${color}`}>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left"
-      >
-        <span className="text-sm font-bold">{title} <span className="font-black">({count})</span></span>
-        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-      </button>
+      <div className="flex items-center gap-2 pr-3">
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className="flex-1 flex items-center justify-between px-4 py-3 text-left"
+        >
+          <span className="text-sm font-bold">{title} <span className="font-black">({count})</span></span>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </button>
+        {onApplyAll && (
+          <button
+            onClick={onApplyAll}
+            disabled={busy}
+            className="shrink-0 px-3 py-1.5 bg-white/80 border border-current/30 text-xs font-bold rounded-lg hover:bg-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+          >
+            {busyId === "*" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+            {applyAllLabel ?? "Sincronizar todos"}
+          </button>
+        )}
+      </div>
       {open && (
-        <div className="border-t border-current/10 max-h-48 overflow-y-auto divide-y divide-current/10">
+        <div className="border-t border-current/10 max-h-64 overflow-y-auto divide-y divide-current/10">
           {items.map((item) => (
-            <div key={item.serial} className="px-4 py-2 text-xs flex gap-3">
+            <div key={item.id ?? item.serial} className="px-4 py-2 text-xs flex items-center gap-3">
               <span className="font-codigo font-semibold shrink-0">{item.serial}</span>
-              <span className="opacity-70 truncate">{item.detail}</span>
+              <span className="opacity-70 truncate flex-1">{item.detail}</span>
+              {onApplyItem && item.id && (
+                <button
+                  onClick={() => onApplyItem(item.id!)}
+                  disabled={busy}
+                  className="shrink-0 px-2.5 py-1 bg-white/80 border border-current/30 text-[11px] font-bold rounded-md hover:bg-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                >
+                  {busyId === item.id ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
+                  {applyItemLabel ?? "Sincronizar"}
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -849,9 +881,10 @@ function AtribuicoesTab() {
   const [syncResult, setSyncResult] = useState<{ updated: number; deleted: number; preservados: number } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
+  const [busy, setBusy] = useState<{ kind: "devolvidos" | "reatribuicoes" | "divergencias"; id: string | null } | null>(null);
 
   const reset = () => {
-    setFile(null); setStage("idle"); setReport(null);
+    setFile(null); setStage("idle"); setReport(null); setBusy(null);
     setSyncResult(null); setErrorMsg(null); setProgress("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -917,36 +950,46 @@ function AtribuicoesTab() {
     setProgress("");
   }, []);
 
-  const handleSync = async () => {
-    if (!report) return;
-    setStage("syncing");
-    setProgress("Executando sincronização…");
+  /**
+   * Sincroniza um aviso inteiro (id = null) ou uma única linha dele. Cada aviso
+   * é decidido sozinho: o que foi aplicado sai da lista e o resultado se soma
+   * no banner. Um registro pode estar em Reatribuições e em Divergências, mas
+   * cada aviso aplica só o seu próprio patch.
+   */
+  const applyGroup = async (kind: "devolvidos" | "reatribuicoes" | "divergencias", id: string | null) => {
+    if (!report || busy) return;
+    const alvo = report[kind].filter((i) => id === null || i.id === id);
+    if (alvo.length === 0) return;
 
-    // Merge patches — um registro pode aparecer em reatribuicoes e divergencias
-    const patchMap = new Map<string, { id: string; patch: Record<string, string> }>();
-    for (const item of [...report.reatribuicoes, ...report.divergencias]) {
-      const existing = patchMap.get(item.id);
-      if (existing) {
-        Object.assign(existing.patch, item.patch ?? {});
-      } else {
-        patchMap.set(item.id, { id: item.id, patch: { ...(item.patch ?? {}) } });
-      }
+    if (kind === "devolvidos") {
+      const msg = alvo.length === 1
+        ? `Excluir o medidor ${alvo[0].serial}? Esta ação não pode ser desfeita.`
+        : `Excluir ${alvo.length} medidores devolvidos? Esta ação não pode ser desfeita.`;
+      if (!window.confirm(msg)) return;
     }
 
-    const updates = Array.from(patchMap.values()).map(({ id, patch }) => ({ id, patch }));
-    const deletes = report.devolvidos.map((d) => d.id);
-
+    setBusy({ kind, id });
+    setErrorMsg(null);
     try {
-      const result = await syncAtribuicoes({ updates, deletes });
-      setSyncResult(result);
-      setStage("done");
+      const result = kind === "devolvidos"
+        ? await syncAtribuicoes({ updates: [], deletes: alvo.map((i) => i.id) })
+        : await syncAtribuicoes({ updates: alvo.map((i) => ({ id: i.id, patch: i.patch ?? {} })), deletes: [] });
+      const feitos = new Set(alvo.map((i) => i.id));
+      setReport((r) => (r ? { ...r, [kind]: r[kind].filter((i) => !feitos.has(i.id)) } : r));
+      setSyncResult((prev) => ({
+        updated: (prev?.updated ?? 0) + result.updated,
+        deleted: (prev?.deleted ?? 0) + result.deleted,
+        preservados: (prev?.preservados ?? 0) + result.preservados,
+      }));
     } catch (err) {
-      setStage("error");
       setErrorMsg(err instanceof Error ? err.message : "Erro ao sincronizar.");
     } finally {
-      setProgress("");
+      setBusy(null);
     }
   };
+
+  const busyIdOf = (kind: "devolvidos" | "reatribuicoes" | "divergencias") =>
+    busy?.kind === kind ? (busy.id ?? "*") : busy ? "" : null;
 
   const totalChanges = report ? report.devolvidos.length + new Set([...report.reatribuicoes, ...report.divergencias].map((i) => i.id)).size : 0;
   const hasInvalidas = (report?.invalidas.length ?? 0) > 0;
@@ -954,23 +997,23 @@ function AtribuicoesTab() {
   return (
     <div className="space-y-6">
       {/* Error banner */}
-      {stage === "error" && errorMsg && (
+      {(stage === "error" || stage === "ready") && errorMsg && (
         <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800">
           <AlertTriangle size={20} className="text-red-500 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-bold">Erro</p>
             <p className="text-xs text-red-600 mt-0.5">{errorMsg}</p>
           </div>
-          <button onClick={reset} className="text-red-400 hover:text-red-600"><X size={16} /></button>
+          <button onClick={stage === "error" ? reset : () => setErrorMsg(null)} className="text-red-400 hover:text-red-600"><X size={16} /></button>
         </div>
       )}
 
-      {/* Done banner */}
-      {stage === "done" && syncResult && (
+      {/* Resultado acumulado das sincronizações já feitas */}
+      {(stage === "ready" || stage === "done") && syncResult && (
         <div className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800">
           <CheckCircle2 size={20} className="text-emerald-600 shrink-0" />
           <div className="flex-1">
-            <p className="text-sm font-bold">Sincronização concluída!</p>
+            <p className="text-sm font-bold">Sincronizado até agora</p>
             <p className="text-xs text-emerald-600 mt-0.5">
               {syncResult.updated} registro{syncResult.updated !== 1 ? "s" : ""} atualizado{syncResult.updated !== 1 ? "s" : ""} · {syncResult.deleted} excluído{syncResult.deleted !== 1 ? "s" : ""}
               {syncResult.preservados > 0 && <> · {syncResult.preservados} preservado{syncResult.preservados !== 1 ? "s" : ""} (alterado{syncResult.preservados !== 1 ? "s" : ""} no TraceOne)</>}
@@ -1095,18 +1138,29 @@ function AtribuicoesTab() {
               count={report.devolvidos.length}
               color="bg-red-50 border-red-200 text-red-800"
               items={report.devolvidos}
+              applyAllLabel="Excluir todos"
+              applyItemLabel="Excluir"
+              onApplyAll={() => applyGroup("devolvidos", null)}
+              onApplyItem={(id) => applyGroup("devolvidos", id)}
+              busyId={busyIdOf("devolvidos")}
             />
             <CollapsibleList
               title="Reatribuições — matrícula alterada"
               count={report.reatribuicoes.length}
               color="bg-amber-50 border-amber-200 text-amber-800"
               items={report.reatribuicoes}
+              onApplyAll={() => applyGroup("reatribuicoes", null)}
+              onApplyItem={(id) => applyGroup("reatribuicoes", id)}
+              busyId={busyIdOf("reatribuicoes")}
             />
             <CollapsibleList
               title="Divergências — material ou data diferente"
               count={report.divergencias.length}
               color="bg-orange-50 border-orange-200 text-orange-800"
               items={report.divergencias}
+              onApplyAll={() => applyGroup("divergencias", null)}
+              onApplyItem={(id) => applyGroup("divergencias", id)}
+              busyId={busyIdOf("divergencias")}
             />
             {hasInvalidas && (
               <CollapsibleList
@@ -1132,18 +1186,13 @@ function AtribuicoesTab() {
 
             {/* Botões */}
             {stage === "ready" && (
-              <div className="flex gap-3 pt-1">
-                <button onClick={reset} className="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 font-semibold text-sm rounded-xl hover:bg-slate-100 transition-colors">
-                  Cancelar
-                </button>
+              <div className="pt-1">
                 <button
-                  onClick={handleSync}
-                  disabled={totalChanges === 0 || hasInvalidas}
-                  className="flex-1 px-4 py-2.5 bg-[#1e3a5f] text-white font-bold text-sm rounded-xl hover:bg-[#2d5282] transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
-                  title={hasInvalidas ? "Corrija as matrículas inválidas antes de sincronizar" : ""}
+                  onClick={reset}
+                  disabled={busy !== null}
+                  className="w-full px-4 py-2.5 border border-slate-300 text-slate-700 font-semibold text-sm rounded-xl hover:bg-slate-100 transition-colors disabled:opacity-50"
                 >
-                  <RefreshCw size={16} />
-                  Executar Sincronização ({totalChanges})
+                  {syncResult ? "Concluir e escolher outra planilha" : "Cancelar"}
                 </button>
               </div>
             )}

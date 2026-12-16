@@ -295,3 +295,13 @@ números relevantes; não repetir todo o contexto ao usuário.
 - Só é criável com matrícula em `colaboradores`, material em `tipos_de_medidores` (FKs) e data válida; o resto cai em aviso informativo "não dá para criar", com o motivo (ex.: matrícula "C" de terceiro). Serial repetido na planilha entra uma vez. "Existir no banco" conta qualquer status (inclui CONCLUIDO/REATRIBUIDO).
 - Insert por usuário nasce sem `editado_traceone_em` (trigger 049 só marca reatribuição), então o medidor criado segue atualizável por importações. Lote que falha no meio mantém os anteriores já criados e tira só eles da lista.
 - `tsc --noEmit` passou; não testado no navegador. Não consultei o banco atual: o backup de 02/10 é antigo demais para estimar quantos "Novos" a planilha de dez/26 terá.
+
+## Lista: botão "Devolvido" no detalhe do medidor — 16/12/2026 (Claude)
+
+- Pedido de Matheus: marcar medidor como devolvido no detalhe da Lista, com observação obrigatória e até 3 fotos opcionais.
+- Novo status `DEVOLVIDO` no enum `status_medidor`. Migrations **051** (ADD VALUE, rodar sozinha antes) e **052** (tabela `medidor_devolucoes`, bucket privado `devolucoes`, RPC `devolver_medidor`, evento DEVOLVIDO no log). **Ainda não rodadas**: Matheus roda à mão no SQL Editor, 051 e depois 052. Sem elas o botão falha.
+- RPC (INVOKER, `pode_escrever()`): só medidor PENDENTE; observação com no mínimo 10 caracteres; no máximo 3 fotos, caminhos `<medidor_id>/<arquivo>`. Fotos sobem ao Storage antes da RPC e são apagadas se ela falhar. Fotos reduzidas no navegador (JPEG, 1600 px) em `frontend/lib/imagem.ts`.
+- A troca de status conta como edição no TraceOne: a 049 trava o medidor contra importações. Reabrir: editar o status para PENDENTE no detalhe (a opção DEVOLVIDO só aparece se o medidor já está devolvido; a devolução antiga fica na tabela).
+- Front: `components/DevolverMedidorModal.tsx`, `devolverMedidor`/`getMedidorDevolucao` em `lib/api.ts`, botão no rodapé do detalhe (só PENDENTE e quem pode editar), bloco "Devolução" com fotos (URLs assinadas de 1h) quando DEVOLVIDO, filtro de status e selo "devolvido".
+- Verificação: `tsc --noEmit` passou; ESLint sem problema novo (restam 2 erros e 6 avisos antigos de `page.tsx`). Não testado no navegador nem no banco.
+- Pendências: (1) `get_duplicidade_medidores` (039) só ignora REATRIBUIDO; devolvido e depois reatribuído com o mesmo serial vai aparecer como duplicidade; ajustar se acontecer. (2) Métricas/ranking contam só PENDENTE/CONCLUIDO, então DEVOLVIDO sai dos totais. (3) Excluir o medidor deixa as fotos órfãs no bucket.

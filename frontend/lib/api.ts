@@ -336,6 +336,91 @@ export async function destravarMedidor(medidorId: string): Promise<boolean> {
   return data === true;
 }
 
+// ─── Devolução de medidor (052) ──────────────────────────────────────────────
+
+export const DEVOLUCAO_MAX_FOTOS = 3;
+export const DEVOLUCAO_OBS_MIN = 10;
+const BUCKET_DEVOLUCOES = 'devolucoes';
+
+export interface MedidorDevolucao {
+  id: string;
+  medidor_id: string;
+  observacao: string;
+  fotos: string[];
+  devolvido_por_nome: string | null;
+  created_at: string;
+  /** URLs assinadas (1h) na mesma ordem de `fotos`; foto sem URL é omitida. */
+  fotosUrls: string[];
+}
+
+/**
+ * Marca o medidor como DEVOLVIDO. Observação obrigatória; fotos opcionais (até 3).
+ * Envia as fotos ao Storage e depois chama a RPC; se a RPC falhar, apaga as fotos.
+ */
+export async function devolverMedidor(
+  medidorId: string,
+  observacao: string,
+  fotos: Blob[]
+): Promise<void> {
+  if (observacao.trim().length < DEVOLUCAO_OBS_MIN) {
+    throw new Error(`Explique o motivo da devolução (mínimo de ${DEVOLUCAO_OBS_MIN} caracteres).`);
+  }
+  if (fotos.length > DEVOLUCAO_MAX_FOTOS) {
+    throw new Error(`Envie no máximo ${DEVOLUCAO_MAX_FOTOS} fotos.`);
+  }
+
+  const caminhos: string[] = [];
+  const limpar = async () => {
+    if (caminhos.length > 0) {
+      await supabase.storage.from(BUCKET_DEVOLUCOES).remove(caminhos);
+    }
+  };
+
+  try {
+    for (const foto of fotos) {
+      const caminho = `${medidorId}/${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage
+        .from(BUCKET_DEVOLUCOES)
+        .upload(caminho, foto, { contentType: 'image/jpeg' });
+      if (error) throw new Error(`Falha ao enviar a foto: ${error.message}`);
+      caminhos.push(caminho);
+    }
+
+    const { error } = await supabase.rpc('devolver_medidor', {
+      p_medidor_id: medidorId,
+      p_observacao: observacao.trim(),
+      p_fotos: caminhos,
+    });
+    if (error) throw traduzirErro(error);
+  } catch (e) {
+    await limpar().catch(() => {});
+    throw e;
+  }
+}
+
+/** Devolução mais recente do medidor (com URLs assinadas das fotos), ou null. */
+export async function getMedidorDevolucao(medidorId: string): Promise<MedidorDevolucao | null> {
+  const { data, error } = await supabase
+    .from('medidor_devolucoes')
+    .select('id, medidor_id, observacao, fotos, devolvido_por_nome, created_at')
+    .eq('medidor_id', medidorId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw traduzirErro(error);
+  if (!data) return null;
+
+  const fotos = (data.fotos ?? []) as string[];
+  let fotosUrls: string[] = [];
+  if (fotos.length > 0) {
+    const { data: urls } = await supabase.storage
+      .from(BUCKET_DEVOLUCOES)
+      .createSignedUrls(fotos, 3600);
+    fotosUrls = (urls ?? []).flatMap((u) => (u.signedUrl ? [u.signedUrl] : []));
+  }
+  return { ...(data as Omit<MedidorDevolucao, 'fotosUrls'>), fotos, fotosUrls };
+}
+
 export async function deleteMedidor(id: string): Promise<void> {
   const { error } = await supabase
     .from('medidores_list')

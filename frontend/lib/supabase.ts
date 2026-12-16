@@ -8,7 +8,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 // ─── Tipos base ──────────────────────────────────────────────────────────────
 
 export type Role = 'ADMIN' | 'GESTOR' | 'SUPERVISOR' | 'ALMOXARIFADO' | 'ALMOXARIFADO_211' | 'DESPACHANTE';
-export type StatusMedidor = 'PENDENTE' | 'CONCLUIDO';
+export type StatusMedidor = 'PENDENTE' | 'CONCLUIDO' | 'DEVOLVIDO';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 

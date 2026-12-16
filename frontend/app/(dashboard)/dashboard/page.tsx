@@ -30,6 +30,7 @@ import {
   Loader2,
   Lock,
   LockOpen,
+  Undo2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -41,6 +42,8 @@ import {
   getMedidorReatribuicaoInfo,
   getMedidorTravadoEm,
   destravarMedidor,
+  devolverMedidor,
+  getMedidorDevolucao,
   getMedidoresMetrics,
   getMedidoresAcima45Dias,
   getSupervisores,
@@ -48,11 +51,12 @@ import {
   getMedidorLogs,
   getProfile,
 } from "../../../lib/api";
-import type { SortConfig, RankingItem, MedidorLog } from "../../../lib/api";
+import type { SortConfig, RankingItem, MedidorLog, MedidorDevolucao } from "../../../lib/api";
 import type { MedidorCompleto, Colaborador, TipoMedidor, Profile } from "../../../lib/supabase";
 import type { ReatribuicaoHistorico, DashboardMetrics } from "../../../lib/api";
 import { canImportarServico, canVincularServico, canWrite } from "../../../lib/permissions";
 import { StatusMedidor } from "../../../components/StatusMedidor";
+import { DevolverMedidorModal } from "../../../components/DevolverMedidorModal";
 import { PieChart } from "../../../components/charts/pie-chart";
 import { PieSlice } from "../../../components/charts/pie-slice";
 import { PieCenter } from "../../../components/charts/pie-center";
@@ -261,6 +265,7 @@ const LOG_EVENTO_CONFIG: Record<string, { label: string; bg: string; ring: strin
   REATRIBUIDO:       { label: "Reatribuído",         bg: "bg-purple-400",  ring: "ring-purple-200", text: "text-purple-700" },
   EDITADO:           { label: "Editado",             bg: "bg-slate-300",    ring: "ring-linha",   text: "text-aco" },
   DESTRAVADO:        { label: "Destravado",          bg: "bg-sky-400",     ring: "ring-sky-200",    text: "text-sky-700" },
+  DEVOLVIDO:         { label: "Devolvido",           bg: "bg-slate-500",   ring: "ring-slate-300",  text: "text-slate-700" },
 };
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -347,6 +352,8 @@ export default function DashboardPage() {
   const [loadingModal, setLoadingModal] = useState(false);
   const [travadoEm, setTravadoEm] = useState<string | null>(null);
   const [destravando, setDestravando] = useState(false);
+  const [devolucao, setDevolucao] = useState<MedidorDevolucao | null>(null);
+  const [devolverAberto, setDevolverAberto] = useState(false);
   const [medidorLogs, setMedidorLogs] = useState<MedidorLog[]>([]);
 
   // ── load filter options once ──────────────────────────────────────────────
@@ -616,16 +623,21 @@ export default function DashboardPage() {
     setReatribuicao(null);
     setMedidorLogs([]);
     setTravadoEm(null);
+    setDevolucao(null);
     setLoadingModal(true);
     try {
-      const [hist, logs, trava] = await Promise.all([
+      const [hist, logs, trava, devol] = await Promise.all([
         getMedidorReatribuicaoInfo(row.id),
         getMedidorLogs(row.id),
         getMedidorTravadoEm(row.id),
+        row["Concluído/Pendente"] === "DEVOLVIDO"
+          ? getMedidorDevolucao(row.id).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setReatribuicao(hist);
       setMedidorLogs(logs);
       setTravadoEm(trava);
+      setDevolucao(devol);
     } catch {
       // ignore
     } finally {
@@ -654,9 +666,20 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDevolver = async (observacao: string, fotos: Blob[]) => {
+    if (!modalId) return;
+    await devolverMedidor(modalId, observacao, fotos);
+    setDevolverAberto(false);
+    closeModal();
+    fetchData(page);
+    fetchMetrics();
+  };
+
   const closeModal = () => {
     setModalRow(null);
     setModalId(null);
+    setDevolucao(null);
+    setDevolverAberto(false);
     setColabSuggestions([]);
     setMedidorLogs([]);
   };
@@ -687,7 +710,7 @@ export default function DashboardPage() {
     setSaving(true);
     try {
       const hasGdis = editServicoGdis.trim() !== "";
-      const finalStatus = hasGdis ? "CONCLUIDO" : (editStatus as "PENDENTE" | "CONCLUIDO");
+      const finalStatus = hasGdis ? "CONCLUIDO" : (editStatus as "PENDENTE" | "CONCLUIDO" | "DEVOLVIDO");
       const finalDataConclusao = hasGdis && !editDataConclusao
         ? new Date().toISOString().slice(0, 10)
         : editDataConclusao || null;
@@ -1114,7 +1137,7 @@ export default function DashboardPage() {
           />
           <MultiSelectSearch
             label="Status"
-            options={["PENDENTE", "CONCLUIDO"]}
+            options={["PENDENTE", "CONCLUIDO", "DEVOLVIDO"]}
             selected={filterStatus}
             onChange={setFilterStatus}
           />
@@ -1236,7 +1259,13 @@ export default function DashboardPage() {
                           {(row["SERVIÇO GDIS"] as string) || "—"}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap overflow-hidden">
-                          <StatusMedidor status={isPendente ? "pendente" : "concluido"} />
+                          <StatusMedidor
+                            status={
+                              isPendente ? "pendente"
+                              : row["Concluído/Pendente"] === "DEVOLVIDO" ? "devolvido"
+                              : "concluido"
+                            }
+                          />
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right">
                           {dias != null ? (
@@ -1587,6 +1616,8 @@ export default function DashboardPage() {
                     >
                       <option value="PENDENTE">PENDENTE</option>
                       <option value="CONCLUIDO">CONCLUIDO</option>
+                      {/* Só aparece para quem já está devolvido: devolver exige observação, pelo botão "Devolvido". */}
+                      {editStatus === "DEVOLVIDO" && <option value="DEVOLVIDO">DEVOLVIDO</option>}
                     </select>
                   </div>
                 </div>
@@ -1648,6 +1679,34 @@ export default function DashboardPage() {
                       {destravando ? <Loader2 size={13} className="animate-spin" /> : <LockOpen size={13} />}
                       {destravando ? "Destravando..." : "Destravar"}
                     </button>
+                  )}
+                </div>
+              )}
+
+              {/* Devolução (052) */}
+              {!loadingModal && modalRow["Concluído/Pendente"] === "DEVOLVIDO" && devolucao && (
+                <div className="bg-nevoa rounded-lg p-3 border border-linha">
+                  <p className="text-[10px] uppercase tracking-wide text-aco-claro font-medium mb-1">
+                    Devolução
+                  </p>
+                  <p className="text-xs text-tinta whitespace-pre-wrap break-words">{devolucao.observacao}</p>
+                  <p className="text-xs text-aco-claro mt-1">
+                    {devolucao.devolvido_por_nome ? `Por ${devolucao.devolvido_por_nome} · ` : ""}
+                    {new Date(devolucao.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+                  </p>
+                  {devolucao.fotosUrls.length > 0 && (
+                    <div className="flex gap-2 mt-2 flex-wrap">
+                      {devolucao.fotosUrls.map((url, i) => (
+                        <a key={url} href={url} target="_blank" rel="noopener noreferrer" title="Abrir foto">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt={`Foto ${i + 1} da devolução`}
+                            className="size-20 object-cover rounded-lg border border-linha hover:opacity-80 transition-opacity"
+                          />
+                        </a>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
@@ -1724,6 +1783,16 @@ export default function DashboardPage() {
                 >
                   {canEdit ? "Cancelar" : "Fechar"}
                 </button>
+                {canEdit && modalRow["Concluído/Pendente"] === "PENDENTE" && (
+                  <button
+                    onClick={() => setDevolverAberto(true)}
+                    disabled={saving}
+                    className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-aco border border-linha rounded-lg hover:bg-nevoa transition-colors disabled:opacity-50"
+                  >
+                    <Undo2 size={13} />
+                    Devolvido
+                  </button>
+                )}
                 {canEdit && (
                   <button
                     onClick={saveModal}
@@ -1737,6 +1806,15 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Devolver medidor: observação obrigatória + até 3 fotos */}
+      {modalRow && devolverAberto && (
+        <DevolverMedidorModal
+          serial={modalRow["Serial"] as string}
+          onConfirmar={handleDevolver}
+          onCancelar={() => setDevolverAberto(false)}
+        />
       )}
     </div>
   );

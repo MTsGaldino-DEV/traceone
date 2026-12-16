@@ -1,4 +1,4 @@
-type Status = "pendente" | "revisao" | "concluido" | "erro";
+type Status = "pendente" | "revisao" | "concluido" | "erro" | "devolvido";
 
 type StatusMedidorProps = {
   status: Status;
@@ -11,6 +11,7 @@ const ROTULO_PADRAO: Record<Status, string> = {
   revisao: "REVISÃO",
   concluido: "CONCLUÍDO",
   erro: "ERRO",
+  devolvido: "DEVOLVIDO",
 };
 
 const CLASSES: Record<Status, string> = {
@@ -18,6 +19,7 @@ const CLASSES: Record<Status, string> = {
   revisao: "text-revisao bg-revisao-fundo",
   concluido: "text-concluido bg-concluido-fundo",
   erro: "text-erro bg-erro-fundo",
+  devolvido: "text-aco bg-nevoa",
 };
 
 const MARCA: Record<Status, string> = {
@@ -25,6 +27,7 @@ const MARCA: Record<Status, string> = {
   revisao: "text-revisao-marca",
   concluido: "text-concluido-marca",
   erro: "text-erro-marca",
+  devolvido: "text-aco",
 };
 
 function Marcador({ status }: { status: Status }) {
@@ -58,6 +61,16 @@ function Marcador({ status }: { status: Status }) {
     return (
       <svg {...comum} fill="currentColor">
         <circle cx="6" cy="6" r="3.5" />
+      </svg>
+    );
+  }
+
+  // Devolvido: seta de retorno
+  if (status === "devolvido") {
+    return (
+      <svg {...comum} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4.5 3 2 5.5 4.5 8" />
+        <path d="M2 5.5h5a2.5 2.5 0 0 1 0 5H6" />
       </svg>
     );
   }

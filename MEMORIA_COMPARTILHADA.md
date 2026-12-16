@@ -316,3 +316,6 @@ números relevantes; não repetir todo o contexto ao usuário.
 
 - Ajuste visual do modal (mesmo dia): fundo cinza no corpo, cards coloridos por tipo, campos cinza com foco branco, faixas de cabecalho e secoes. Sem mudanca de regra. Nao testado no navegador.
 
+
+- Material SAP no detalhe do medidor agora usa `SeletorMaterial` (`frontend/components/SeletorMaterial.tsx`): lista suspensa com busca por codigo/tipo/ligacao, teclado (setas, Enter, Esc fecha so a lista), valor por opcao e botao Limpar. Sem mudanca de regra. Nao testado no navegador.
+

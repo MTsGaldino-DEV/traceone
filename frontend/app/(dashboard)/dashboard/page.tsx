@@ -60,6 +60,7 @@ import type { ReatribuicaoHistorico, DashboardMetrics } from "../../../lib/api";
 import { canImportarServico, canVincularServico, canWrite } from "../../../lib/permissions";
 import { StatusMedidor } from "../../../components/StatusMedidor";
 import { DevolverMedidorModal } from "../../../components/DevolverMedidorModal";
+import { SeletorMaterial } from "../../../components/SeletorMaterial";
 import { PieChart } from "../../../components/charts/pie-chart";
 import { PieSlice } from "../../../components/charts/pie-slice";
 import { PieCenter } from "../../../components/charts/pie-center";
@@ -1725,8 +1726,8 @@ export default function DashboardPage() {
 
               {/* Edição */}
               {canEdit && (
-                <section className="rounded-lg border border-sinal/40 bg-white shadow-sm overflow-hidden">
-                  <div className="flex items-center gap-1.5 px-3 py-2 bg-sinal">
+                <section className="rounded-lg border border-sinal/40 bg-white shadow-sm">
+                  <div className="flex items-center gap-1.5 px-3 py-2 bg-sinal rounded-t-[7px]">
                     <Pencil size={12} className="text-white" />
                     <h4 className="text-[11px] font-semibold text-white uppercase tracking-wide">Editar dados</h4>
                   </div>
@@ -1745,40 +1746,32 @@ export default function DashboardPage() {
                           />
                         </div>
                         <div>
-                          <label className="text-xs font-semibold text-slate-700 block mb-1">Material SAP</label>
-                          <select
-                            value={editMaterialSap}
-                            onChange={(e) => setEditMaterialSap(e.target.value)}
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">Serviço GDIS</label>
+                          <input
+                            type="text"
+                            value={editServicoGdis}
+                            onChange={(e) => setEditServicoGdis(e.target.value)}
+                            readOnly={!podeVincular}
+                            title={podeVincular ? undefined : "Seu perfil não vincula serviço"}
+                            placeholder={podeVincular ? "ex: 123456789" : "—"}
                             className={CAMPO}
-                          >
-                            <option value="">— Selecione —</option>
-                            {allTipos.length === 0 && editMaterialSap && (
-                              <option value={editMaterialSap}>{editMaterialSap}</option>
-                            )}
-                            {allTipos.map((t) => (
-                              <option key={t.cod_sap} value={t.cod_sap}>
-                                {t.cod_sap} — {t.tipo}
-                              </option>
-                            ))}
-                          </select>
-                          {tipoSel && (
-                            <p className="text-[10px] text-aco-claro mt-0.5">
-                              Ligação: <span className="capitalize font-medium text-aco">{tipoSel.ligacao}</span>
-                            </p>
-                          )}
+                          />
                         </div>
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-slate-700 block mb-1">Serviço GDIS</label>
-                        <input
-                          type="text"
-                          value={editServicoGdis}
-                          onChange={(e) => setEditServicoGdis(e.target.value)}
-                          readOnly={!podeVincular}
-                          title={podeVincular ? undefined : "Seu perfil não vincula serviço"}
-                          placeholder={podeVincular ? "ex: 123456789" : "—"}
+                        <label className="text-xs font-semibold text-slate-700 block mb-1">Material SAP</label>
+                        <SeletorMaterial
+                          tipos={allTipos}
+                          value={editMaterialSap}
+                          onChange={setEditMaterialSap}
                           className={CAMPO}
                         />
+                        {tipoSel && (
+                          <p className="text-[11px] text-aco mt-1">
+                            Ligação <span className="capitalize font-semibold text-tinta">{tipoSel.ligacao}</span>
+                            {" · "}valor <span className="font-semibold text-tinta">{formatBRL(tipoSel.valor)}</span>
+                          </p>
+                        )}
                       </div>
                     </fieldset>
 

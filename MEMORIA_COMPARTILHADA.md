@@ -305,3 +305,11 @@ números relevantes; não repetir todo o contexto ao usuário.
 - Front: `components/DevolverMedidorModal.tsx`, `devolverMedidor`/`getMedidorDevolucao` em `lib/api.ts`, botão no rodapé do detalhe (só PENDENTE e quem pode editar), bloco "Devolução" com fotos (URLs assinadas de 1h) quando DEVOLVIDO, filtro de status e selo "devolvido".
 - Verificação: `tsc --noEmit` passou; ESLint sem problema novo (restam 2 erros e 6 avisos antigos de `page.tsx`). Não testado no navegador nem no banco.
 - Pendências: (1) `get_duplicidade_medidores` (039) só ignora REATRIBUIDO; devolvido e depois reatribuído com o mesmo serial vai aparecer como duplicidade; ajustar se acontecer. (2) Métricas/ranking contam só PENDENTE/CONCLUIDO, então DEVOLVIDO sai dos totais. (3) Excluir o medidor deixa as fotos órfãs no bucket.
+
+## Lista: novo layout do detalhe "Ver / editar" - 16/12/2026 (Claude)
+
+- Pedido de Matheus: melhorar a interface do detalhe do medidor. So visual; nenhuma regra, API ou migration mudou.
+- Modal em `frontend/app/(dashboard)/dashboard/page.tsx` refeito: cabecalho com serial + selo `StatusMedidor`; aviso de trava e motivo da devolucao no topo; "Resumo" em cards (colaborador, supervisor, atribuicao com dias coloridos, conclusao, GDIS, valor); formulario agrupado (Medidor / Atribuicao / Situacao); reatribuicao e log com contador. Cabecalho e rodape fixos, corpo rola; largura max-w-2xl; vira bottom-sheet no celular.
+- Esc fecha o modal (nao com a tela de devolucao aberta ou salvando). Clique fora fecha so para quem nao edita, para nao perder alteracoes.
+- Helpers novos no mesmo arquivo: `DetalheItem`, `classeDias`, `CAMPO`.
+- Verificacao: `tsc --noEmit` passou; ESLint sem problema novo. Nao testado no navegador.

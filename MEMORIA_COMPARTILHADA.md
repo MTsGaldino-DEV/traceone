@@ -288,3 +288,10 @@ números relevantes; não repetir todo o contexto ao usuário.
 - Causa do botão "Executar Sincronização (N)" travado: qualquer matrícula inválida (Recebedor fora de `colaboradores`) desabilitava o botão global. Na planilha de dez/26 eram matrículas "C" (terceiros, nunca entram no cadastro) e "E" novas ainda não cadastradas.
 - Decisão de Matheus: o botão global saiu. Cada aviso (Devolvidos, Reatribuições, Divergências) tem botão para sincronizar o grupo todo e, ao expandir, botão por linha. O aplicado sai da lista; o resultado soma num banner. Devolvidos pedem confirmação (exclusão). Inválidas e Preservados continuam sem ação.
 - Código: `CollapsibleList` ganhou props opcionais (outras abas intactas) e `applyGroup` em `importacao/page.tsx`; sem mudança em `syncAtribuicoes`/RPC. `tsc --noEmit` passou; não testado no navegador com dados reais.
+
+### Atribuições: aviso "Novos" (criar medidores fora do banco) — 16/12/2026 (Claude)
+
+- Antes, serial da planilha fora de `medidores_list` era ignorado em silêncio. Agora vira aviso "Novos" (botão "Criar todos" e "Criar" por linha) via `createMedidores` (insert direto, lotes de 200, status PENDENTE; RLS `pode_escrever`).
+- Só é criável com matrícula em `colaboradores`, material em `tipos_de_medidores` (FKs) e data válida; o resto cai em aviso informativo "não dá para criar", com o motivo (ex.: matrícula "C" de terceiro). Serial repetido na planilha entra uma vez. "Existir no banco" conta qualquer status (inclui CONCLUIDO/REATRIBUIDO).
+- Insert por usuário nasce sem `editado_traceone_em` (trigger 049 só marca reatribuição), então o medidor criado segue atualizável por importações. Lote que falha no meio mantém os anteriores já criados e tira só eles da lista.
+- `tsc --noEmit` passou; não testado no navegador. Não consultei o banco atual: o backup de 02/10 é antigo demais para estimar quantos "Novos" a planilha de dez/26 terá.

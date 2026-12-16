@@ -18,6 +18,7 @@ import {
   ChevronDown,
   ChevronRight,
   Link2,
+  PlusCircle,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -32,6 +33,7 @@ import {
   importarPlanilhaPC,
   getTiposMedidores,
   importarPlanilhaLucas,
+  createMedidores,
 } from "../../../../lib/api";
 import type { MedidorParaSync, MedidorParaPC, ResultadoPC, MatriculaNaoCadastrada, ResultadoLucas } from "../../../../lib/api";
 import { parsePlanilhaLucas, montarPlanoLucas, novoDeLinha } from "../../../../lib/planilhaLucas";
@@ -168,15 +170,21 @@ interface AtribItem {
   serial: string;
   detail: string;
   patch?: { matricula?: string; material_sap?: string; data?: string };
+  /** Linha a inserir (só nos "novos"); o id desses itens é o próprio serial. */
+  novo?: { serial: string; material_sap: string; matricula: string; data: string };
 }
 
 interface SyncReport {
   devolvidos: AtribItem[];    // delete
   reatribuicoes: AtribItem[]; // matricula mudou
   divergencias: AtribItem[];  // material/data diverge
+  novos: AtribItem[];         // serial fora do banco e que pode ser criado: insert
+  naoCriaveis: AtribItem[];   // serial fora do banco, mas falta matrícula, material ou data válidos
   invalidas: AtribItem[];     // matrícula não existe no sistema
   preservados: AtribItem[];   // alterado no TraceOne: a planilha não mexe
 }
+
+type GrupoAtrib = "devolvidos" | "reatribuicoes" | "divergencias" | "novos";
 
 /**
  * Data de atribuicao do SAP. Aceita DD/MM/AAAA (como vem no CSV) e o serial de
@@ -200,17 +208,42 @@ function parseDateAtrib(raw: unknown): string | null {
 function buildSyncReport(
   planilhaRows: { serial: string; material: string; matricula: string | null; data: string | null }[],
   dbMap: Map<string, MedidorParaSync>,
-  colabMap: Set<string> // matrículas válidas
+  colabMap: Set<string>, // matrículas válidas
+  tiposSet: Set<string>  // cod_sap cadastrados em tipos_de_medidores
 ): SyncReport {
   const devolvidos: AtribItem[] = [];
   const reatribuicoes: AtribItem[] = [];
   const divergencias: AtribItem[] = [];
+  const novos: AtribItem[] = [];
+  const naoCriaveis: AtribItem[] = [];
   const invalidas: AtribItem[] = [];
   const preservados: AtribItem[] = [];
+  const vistos = new Set<string>(); // serial repetido na planilha só entra uma vez
 
   for (const row of planilhaRows) {
     const db = dbMap.get(row.serial);
-    if (!db) continue; // não é nosso cadastro
+    if (!db) {
+      // Fora do banco. Sem recebedor não há o que criar (nem o que excluir).
+      if (!row.matricula || vistos.has(row.serial)) continue;
+      vistos.add(row.serial);
+      // medidores_list exige matrícula em colaboradores, material em
+      // tipos_de_medidores e data: sem um deles o insert falharia.
+      const faltas: string[] = [];
+      if (!colabMap.has(row.matricula)) faltas.push(`matrícula ${row.matricula} não cadastrada`);
+      if (!row.material) faltas.push("material vazio");
+      else if (!tiposSet.has(row.material)) faltas.push(`material ${row.material} não cadastrado`);
+      if (!row.data) faltas.push("data inválida");
+      if (faltas.length > 0) {
+        naoCriaveis.push({ id: row.serial, serial: row.serial, detail: faltas.join(" · ") });
+      } else {
+        novos.push({
+          id: row.serial, serial: row.serial,
+          detail: `${row.matricula} · material ${row.material} · ${formatBR(row.data!)}`,
+          novo: { serial: row.serial, material_sap: row.material, matricula: row.matricula, data: row.data! },
+        });
+      }
+      continue;
+    }
 
     if (!row.matricula) {
       devolvidos.push({ id: db.id, serial: row.serial, detail: `Recebedor vazio — será excluído` });
@@ -266,7 +299,7 @@ function buildSyncReport(
     }
   }
 
-  return { devolvidos, reatribuicoes, divergencias, invalidas, preservados };
+  return { devolvidos, reatribuicoes, divergencias, novos, naoCriaveis, invalidas, preservados };
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -878,10 +911,10 @@ function AtribuicoesTab() {
   const [file, setFile] = useState<File | null>(null);
   const [stage, setStage] = useState<AtribStage>("idle");
   const [report, setReport] = useState<SyncReport | null>(null);
-  const [syncResult, setSyncResult] = useState<{ updated: number; deleted: number; preservados: number } | null>(null);
+  const [syncResult, setSyncResult] = useState<{ updated: number; deleted: number; preservados: number; created: number } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
-  const [busy, setBusy] = useState<{ kind: "devolvidos" | "reatribuicoes" | "divergencias"; id: string | null } | null>(null);
+  const [busy, setBusy] = useState<{ kind: GrupoAtrib; id: string | null } | null>(null);
 
   const reset = () => {
     setFile(null); setStage("idle"); setReport(null); setBusy(null);
@@ -934,17 +967,19 @@ function AtribuicoesTab() {
 
     setProgress("Validando matrículas…");
     let colaboradores: Colaborador[];
+    let tipos: TipoMedidor[];
     try {
-      colaboradores = await getColaboradores();
+      [colaboradores, tipos] = await Promise.all([getColaboradores(), getTiposMedidores(false)]);
     } catch (err) {
       setStage("error");
-      setErrorMsg("Erro ao buscar colaboradores válidos.");
+      setErrorMsg("Erro ao buscar colaboradores e tipos de medidor.");
       return;
     }
     const colabMap = new Set(colaboradores.map((c) => c.matricula));
+    const tiposSet = new Set(tipos.map((t) => String(t.cod_sap)));
 
     const dbMap = new Map<string, MedidorParaSync>(dbRecords.map((r) => [r.serial, r]));
-    const rep = buildSyncReport(planilhaRows, dbMap, colabMap);
+    const rep = buildSyncReport(planilhaRows, dbMap, colabMap, tiposSet);
     setReport(rep);
     setStage("ready");
     setProgress("");
@@ -956,7 +991,7 @@ function AtribuicoesTab() {
    * no banner. Um registro pode estar em Reatribuições e em Divergências, mas
    * cada aviso aplica só o seu próprio patch.
    */
-  const applyGroup = async (kind: "devolvidos" | "reatribuicoes" | "divergencias", id: string | null) => {
+  const applyGroup = async (kind: GrupoAtrib, id: string | null) => {
     if (!report || busy) return;
     const alvo = report[kind].filter((i) => id === null || i.id === id);
     if (alvo.length === 0) return;
@@ -970,25 +1005,44 @@ function AtribuicoesTab() {
 
     setBusy({ kind, id });
     setErrorMsg(null);
+    const concluidos = new Set<string>(); // ids já aplicados, mesmo se um lote seguinte falhar
+    const soma = { updated: 0, deleted: 0, preservados: 0, created: 0 };
     try {
-      const result = kind === "devolvidos"
-        ? await syncAtribuicoes({ updates: [], deletes: alvo.map((i) => i.id) })
-        : await syncAtribuicoes({ updates: alvo.map((i) => ({ id: i.id, patch: i.patch ?? {} })), deletes: [] });
-      const feitos = new Set(alvo.map((i) => i.id));
-      setReport((r) => (r ? { ...r, [kind]: r[kind].filter((i) => !feitos.has(i.id)) } : r));
-      setSyncResult((prev) => ({
-        updated: (prev?.updated ?? 0) + result.updated,
-        deleted: (prev?.deleted ?? 0) + result.deleted,
-        preservados: (prev?.preservados ?? 0) + result.preservados,
-      }));
+      if (kind === "novos") {
+        // Insere em lotes. Medidor novo nasce PENDENTE e sem marca de edição.
+        const LOTE = 200;
+        for (let i = 0; i < alvo.length; i += LOTE) {
+          const lote = alvo.slice(i, i + LOTE);
+          const criados = await createMedidores(lote.map((it) => it.novo!));
+          soma.created += criados.length;
+          lote.forEach((it) => concluidos.add(it.id));
+        }
+      } else {
+        const result = kind === "devolvidos"
+          ? await syncAtribuicoes({ updates: [], deletes: alvo.map((i) => i.id) })
+          : await syncAtribuicoes({ updates: alvo.map((i) => ({ id: i.id, patch: i.patch ?? {} })), deletes: [] });
+        soma.updated = result.updated;
+        soma.deleted = result.deleted;
+        soma.preservados = result.preservados;
+        alvo.forEach((i) => concluidos.add(i.id));
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao sincronizar.");
     } finally {
+      if (concluidos.size > 0) {
+        setReport((r) => (r ? { ...r, [kind]: r[kind].filter((i) => !concluidos.has(i.id)) } : r));
+        setSyncResult((prev) => ({
+          updated: (prev?.updated ?? 0) + soma.updated,
+          deleted: (prev?.deleted ?? 0) + soma.deleted,
+          preservados: (prev?.preservados ?? 0) + soma.preservados,
+          created: (prev?.created ?? 0) + soma.created,
+        }));
+      }
       setBusy(null);
     }
   };
 
-  const busyIdOf = (kind: "devolvidos" | "reatribuicoes" | "divergencias") =>
+  const busyIdOf = (kind: GrupoAtrib) =>
     busy?.kind === kind ? (busy.id ?? "*") : busy ? "" : null;
 
   const totalChanges = report ? report.devolvidos.length + new Set([...report.reatribuicoes, ...report.divergencias].map((i) => i.id)).size : 0;
@@ -1015,7 +1069,7 @@ function AtribuicoesTab() {
           <div className="flex-1">
             <p className="text-sm font-bold">Sincronizado até agora</p>
             <p className="text-xs text-emerald-600 mt-0.5">
-              {syncResult.updated} registro{syncResult.updated !== 1 ? "s" : ""} atualizado{syncResult.updated !== 1 ? "s" : ""} · {syncResult.deleted} excluído{syncResult.deleted !== 1 ? "s" : ""}
+              {syncResult.created} criado{syncResult.created !== 1 ? "s" : ""} · {syncResult.updated} registro{syncResult.updated !== 1 ? "s" : ""} atualizado{syncResult.updated !== 1 ? "s" : ""} · {syncResult.deleted} excluído{syncResult.deleted !== 1 ? "s" : ""}
               {syncResult.preservados > 0 && <> · {syncResult.preservados} preservado{syncResult.preservados !== 1 ? "s" : ""} (alterado{syncResult.preservados !== 1 ? "s" : ""} no TraceOne)</>}
             </p>
           </div>
@@ -1053,6 +1107,7 @@ function AtribuicoesTab() {
             <li>• Carregue a planilha exportada do SAP (formato padrão com 12 colunas)</li>
             <li>• O sistema compara cada medidor com o banco de dados</li>
             <li>• Identifica: mudanças de atribuição, material ou datas</li>
+            <li>• Seriais que estão na planilha e não no TraceOne aparecem em &ldquo;Novos&rdquo;: você escolhe criar todos ou um a um</li>
             <li>• Exclui medidores sem recebedor (devolvidos)</li>
             <li>• Medidores alterados no TraceOne (ex.: reatribuídos) não são sobrescritos</li>
           </ul>
@@ -1114,7 +1169,12 @@ function AtribuicoesTab() {
 
           <div className="p-4 space-y-4">
             {/* Summary cards */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
+                <PlusCircle size={16} className="text-emerald-500 mx-auto mb-1" />
+                <p className="text-2xl font-black text-emerald-700">{report.novos.length}</p>
+                <p className="text-xs font-semibold text-emerald-600 mt-0.5">Novos</p>
+              </div>
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-center">
                 <Trash2 size={16} className="text-red-500 mx-auto mb-1" />
                 <p className="text-2xl font-black text-red-700">{report.devolvidos.length}</p>
@@ -1133,6 +1193,17 @@ function AtribuicoesTab() {
             </div>
 
             {/* Listas colapsáveis */}
+            <CollapsibleList
+              title="Novos — estão na planilha e não no TraceOne"
+              count={report.novos.length}
+              color="bg-emerald-50 border-emerald-200 text-emerald-800"
+              items={report.novos}
+              applyAllLabel="Criar todos"
+              applyItemLabel="Criar"
+              onApplyAll={() => applyGroup("novos", null)}
+              onApplyItem={(id) => applyGroup("novos", id)}
+              busyId={busyIdOf("novos")}
+            />
             <CollapsibleList
               title="Devolvidos — serão excluídos"
               count={report.devolvidos.length}
@@ -1171,13 +1242,19 @@ function AtribuicoesTab() {
               />
             )}
             <CollapsibleList
+              title="Fora do TraceOne, mas não dá para criar — falta cadastro ou dado"
+              count={report.naoCriaveis.length}
+              color="bg-slate-50 border-slate-300 text-slate-700"
+              items={report.naoCriaveis}
+            />
+            <CollapsibleList
               title="Preservados — alterados no TraceOne, a planilha não sobrescreve"
               count={report.preservados.length}
               color="bg-sky-50 border-sky-200 text-sky-800"
               items={report.preservados}
             />
 
-            {totalChanges === 0 && !hasInvalidas && (
+            {totalChanges === 0 && report.novos.length === 0 && !hasInvalidas && (
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
                 <CheckCircle2 size={20} className="text-emerald-500 mx-auto mb-1" />
                 <p className="text-sm font-semibold text-emerald-700">Tudo sincronizado! Nenhuma diferença encontrada.</p>

@@ -313,3 +313,6 @@ números relevantes; não repetir todo o contexto ao usuário.
 - Esc fecha o modal (nao com a tela de devolucao aberta ou salvando). Clique fora fecha so para quem nao edita, para nao perder alteracoes.
 - Helpers novos no mesmo arquivo: `DetalheItem`, `classeDias`, `CAMPO`.
 - Verificacao: `tsc --noEmit` passou; ESLint sem problema novo. Nao testado no navegador.
+
+- Ajuste visual do modal (mesmo dia): fundo cinza no corpo, cards coloridos por tipo, campos cinza com foco branco, faixas de cabecalho e secoes. Sem mudanca de regra. Nao testado no navegador.
+

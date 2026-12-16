@@ -89,23 +89,35 @@ function classeDias(dias: number): string {
     : "text-aco";
 }
 
+// Campo preenchido (cinza) que clareia no foco, para o formulário não ficar "tudo branco"
 const CAMPO =
-  "w-full h-9 px-3 text-sm border border-linha rounded-lg focus:outline-none focus:ring-1 focus:ring-sinal-claro";
+  "w-full h-9 px-3 text-sm text-tinta bg-slate-50 border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:bg-white focus:border-sinal focus:ring-2 focus:ring-sinal/20 read-only:bg-slate-100 read-only:text-aco";
+
+const TONS_DETALHE = {
+  sky:     { ficha: "bg-sky-50 border-sky-200",         icone: "bg-sky-100 text-sky-700" },
+  violet:  { ficha: "bg-violet-50 border-violet-200",   icone: "bg-violet-100 text-violet-700" },
+  amber:   { ficha: "bg-amber-50 border-amber-200",     icone: "bg-amber-100 text-amber-700" },
+  emerald: { ficha: "bg-emerald-50 border-emerald-200", icone: "bg-emerald-100 text-emerald-700" },
+  indigo:  { ficha: "bg-indigo-50 border-indigo-200",   icone: "bg-indigo-100 text-indigo-700" },
+  teal:    { ficha: "bg-teal-50 border-teal-200",       icone: "bg-teal-100 text-teal-700" },
+} as const;
 
 function DetalheItem({
-  icon, label, value, sub, mono,
+  icon, label, value, sub, mono, tom,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   sub?: React.ReactNode;
   mono?: boolean;
+  tom: keyof typeof TONS_DETALHE;
 }) {
+  const t = TONS_DETALHE[tom];
   return (
-    <div className="flex items-start gap-2.5 rounded-lg border border-nevoa bg-white p-2.5">
-      <span className="mt-0.5 text-aco-claro shrink-0">{icon}</span>
+    <div className={`flex items-start gap-2.5 rounded-lg border p-2.5 ${t.ficha}`}>
+      <span className={`size-7 rounded-md flex items-center justify-center shrink-0 ${t.icone}`}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-aco-claro font-medium">{label}</p>
+        <p className="text-[10px] uppercase tracking-wide text-aco font-semibold">{label}</p>
         <p className={`text-sm font-medium text-tinta break-words ${mono ? "font-codigo" : ""}`}>{value}</p>
         {sub && <p className="text-[11px] text-aco-claro mt-0.5">{sub}</p>}
       </div>
@@ -1573,13 +1585,13 @@ export default function DashboardPage() {
             className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
           >
             {/* Cabeçalho */}
-            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-nevoa">
+            <div className="flex items-start justify-between gap-3 px-5 py-4 bg-sinal-fundo border-b-2 border-sinal/30">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="size-10 rounded-lg bg-nevoa flex items-center justify-center shrink-0">
-                  <Package size={18} className="text-aco" />
+                <div className="size-10 rounded-lg bg-sinal flex items-center justify-center shrink-0 shadow-sm">
+                  <Package size={18} className="text-white" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wide text-aco-claro font-medium">
+                  <p className="text-[10px] uppercase tracking-wide text-sinal font-semibold">
                     {canEdit ? "Medidor · Ver / editar" : "Medidor"}
                   </p>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1588,7 +1600,7 @@ export default function DashboardPage() {
                     </h3>
                     <StatusMedidor status={statusKey} />
                   </div>
-                  <p className="text-xs text-aco-claro mt-0.5 truncate">
+                  <p className="text-xs text-aco mt-0.5 truncate">
                     {modalRow["Material SAP"] ? `SAP ${modalRow["Material SAP"]}` : "Sem material SAP"}
                     {modalRow["EQUIPAMENTO"] ? ` · ${modalRow["EQUIPAMENTO"]}` : ""}
                   </p>
@@ -1597,14 +1609,14 @@ export default function DashboardPage() {
               <button
                 onClick={closeModal}
                 aria-label="Fechar"
-                className="p-1.5 -mr-1.5 rounded-lg text-aco-claro hover:text-tinta hover:bg-nevoa transition-colors shrink-0"
+                className="p-1.5 -mr-1.5 rounded-lg text-aco hover:text-tinta hover:bg-white/70 transition-colors shrink-0"
               >
                 <X size={16} />
               </button>
             </div>
 
             {/* Corpo */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-slate-100">
               {/* Trava contra importações (049/050) */}
               {!loadingModal && travadoEm && (
                 <div className="flex items-start gap-3 rounded-lg p-3 bg-sky-50 border border-sky-200">
@@ -1630,7 +1642,7 @@ export default function DashboardPage() {
 
               {/* Devolução (052) */}
               {!loadingModal && statusAtual === "DEVOLVIDO" && devolucao && (
-                <div className="rounded-lg p-3 border border-linha bg-nevoa">
+                <div className="rounded-lg p-3 border border-slate-300 border-l-4 border-l-slate-500 bg-white shadow-sm">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Undo2 size={13} className="text-aco" />
                     <p className="text-xs font-semibold text-tinta">Motivo da devolução</p>
@@ -1659,20 +1671,26 @@ export default function DashboardPage() {
 
               {/* Resumo */}
               <section>
-                <h4 className="text-[11px] font-semibold text-aco uppercase tracking-wide mb-2">Resumo</h4>
+                <h4 className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta uppercase tracking-wide mb-2">
+                  <span className="size-1.5 rounded-full bg-sinal" />
+                  Resumo
+                </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <DetalheItem
+                    tom="sky"
                     icon={<User size={14} />}
                     label="Colaborador"
                     value={(modalRow["COLABORADOR"] as string) || "—"}
                     sub={editMatricula ? `Matrícula ${editMatricula}` : undefined}
                   />
                   <DetalheItem
+                    tom="violet"
                     icon={<User size={14} />}
                     label="Supervisor"
                     value={editSupervisor || "—"}
                   />
                   <DetalheItem
+                    tom="amber"
                     icon={<Calendar size={14} />}
                     label="Atribuído em"
                     value={formatDateBR(modalRow["Data"] as string)}
@@ -1683,17 +1701,20 @@ export default function DashboardPage() {
                     }
                   />
                   <DetalheItem
+                    tom="emerald"
                     icon={<CheckCircle2 size={14} />}
                     label="Concluído em"
                     value={formatDateBR(modalRow["Data da conclusão"] as string)}
                   />
                   <DetalheItem
+                    tom="indigo"
                     icon={<Link2 size={14} />}
                     label="Serviço GDIS"
                     value={(modalRow["SERVIÇO GDIS"] as string) || "—"}
                     mono
                   />
                   <DetalheItem
+                    tom="teal"
                     icon={<CircleDollarSign size={14} />}
                     label="Valor"
                     value={valorExibido}
@@ -1704,18 +1725,18 @@ export default function DashboardPage() {
 
               {/* Edição */}
               {canEdit && (
-                <section className="rounded-lg border border-linha">
-                  <div className="flex items-center gap-1.5 px-3 py-2 border-b border-nevoa bg-nevoa/60 rounded-t-lg">
-                    <Pencil size={12} className="text-aco" />
-                    <h4 className="text-[11px] font-semibold text-aco uppercase tracking-wide">Editar dados</h4>
+                <section className="rounded-lg border border-sinal/40 bg-white shadow-sm overflow-hidden">
+                  <div className="flex items-center gap-1.5 px-3 py-2 bg-sinal">
+                    <Pencil size={12} className="text-white" />
+                    <h4 className="text-[11px] font-semibold text-white uppercase tracking-wide">Editar dados</h4>
                   </div>
 
-                  <div className="p-3 space-y-4">
-                    <fieldset className="space-y-3">
-                      <legend className="text-[10px] uppercase tracking-wide text-aco-claro font-medium mb-1.5">Medidor</legend>
+                  <div className="p-3 space-y-3">
+                    <fieldset className="space-y-3 rounded-lg border border-sky-200 bg-sky-50/60 p-3">
+                      <legend className="px-1.5 text-[10px] uppercase tracking-wide text-sky-700 font-semibold">Medidor</legend>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="text-xs font-medium text-aco block mb-1">Serial</label>
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">Serial</label>
                           <input
                             type="text"
                             value={editSerial}
@@ -1724,11 +1745,11 @@ export default function DashboardPage() {
                           />
                         </div>
                         <div>
-                          <label className="text-xs font-medium text-aco block mb-1">Material SAP</label>
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">Material SAP</label>
                           <select
                             value={editMaterialSap}
                             onChange={(e) => setEditMaterialSap(e.target.value)}
-                            className={`${CAMPO} bg-white`}
+                            className={CAMPO}
                           >
                             <option value="">— Selecione —</option>
                             {allTipos.length === 0 && editMaterialSap && (
@@ -1748,7 +1769,7 @@ export default function DashboardPage() {
                         </div>
                       </div>
                       <div>
-                        <label className="text-xs font-medium text-aco block mb-1">Serviço GDIS</label>
+                        <label className="text-xs font-semibold text-slate-700 block mb-1">Serviço GDIS</label>
                         <input
                           type="text"
                           value={editServicoGdis}
@@ -1756,15 +1777,15 @@ export default function DashboardPage() {
                           readOnly={!podeVincular}
                           title={podeVincular ? undefined : "Seu perfil não vincula serviço"}
                           placeholder={podeVincular ? "ex: 123456789" : "—"}
-                          className={`${CAMPO} read-only:bg-slate-50 read-only:text-aco`}
+                          className={CAMPO}
                         />
                       </div>
                     </fieldset>
 
-                    <fieldset className="space-y-3 border-t border-nevoa pt-3">
-                      <legend className="text-[10px] uppercase tracking-wide text-aco-claro font-medium mb-1.5">Atribuição</legend>
+                    <fieldset className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/60 p-3">
+                      <legend className="px-1.5 text-[10px] uppercase tracking-wide text-violet-700 font-semibold">Atribuição</legend>
                       <div className="relative">
-                        <label className="text-xs font-medium text-aco block mb-1">Colaborador</label>
+                        <label className="text-xs font-semibold text-slate-700 block mb-1">Colaborador</label>
                         <input
                           type="text"
                           placeholder="Buscar por nome ou matrícula..."
@@ -1790,7 +1811,7 @@ export default function DashboardPage() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="text-xs font-medium text-aco block mb-1">Data de Atribuição</label>
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">Data de Atribuição</label>
                           <input
                             type="date"
                             value={editData}
@@ -1799,7 +1820,7 @@ export default function DashboardPage() {
                           />
                         </div>
                         <div>
-                          <label className="text-xs font-medium text-aco block mb-1">Data de Conclusão</label>
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">Data de Conclusão</label>
                           <input
                             type="date"
                             value={editDataConclusao}
@@ -1810,13 +1831,13 @@ export default function DashboardPage() {
                       </div>
                     </fieldset>
 
-                    <fieldset className="border-t border-nevoa pt-3">
-                      <legend className="text-[10px] uppercase tracking-wide text-aco-claro font-medium mb-1.5">Situação</legend>
-                      <label className="text-xs font-medium text-aco block mb-1">Status</label>
+                    <fieldset className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                      <legend className="px-1.5 text-[10px] uppercase tracking-wide text-amber-700 font-semibold">Situação</legend>
+                      <label className="text-xs font-semibold text-slate-700 block mb-1">Status</label>
                       <select
                         value={editStatus}
                         onChange={(e) => setEditStatus(e.target.value)}
-                        className={`${CAMPO} bg-white sm:max-w-[50%]`}
+                        className={`${CAMPO} sm:max-w-[50%]`}
                       >
                         <option value="PENDENTE">PENDENTE</option>
                         <option value="CONCLUIDO">CONCLUIDO</option>
@@ -1843,22 +1864,23 @@ export default function DashboardPage() {
               )}
 
               {/* Log de atividades */}
-              <section>
-                <div className="flex items-center gap-1.5 mb-2">
-                  <History size={13} className="text-aco" />
-                  <h4 className="text-[11px] font-semibold text-aco uppercase tracking-wide">Log de atividades</h4>
+              <section className="rounded-lg border border-slate-300 bg-white shadow-sm overflow-hidden">
+                <div className="flex items-center gap-1.5 px-3 py-2 bg-slate-200/70 border-b border-slate-300">
+                  <History size={13} className="text-tinta" />
+                  <h4 className="text-[11px] font-semibold text-tinta uppercase tracking-wide">Log de atividades</h4>
                   {!loadingModal && medidorLogs.length > 0 && (
-                    <span className="text-[10px] font-medium text-aco-claro bg-nevoa rounded-full px-1.5 py-px">
+                    <span className="text-[10px] font-semibold text-white bg-aco rounded-full px-1.5 py-px">
                       {medidorLogs.length}
                     </span>
                   )}
                 </div>
+                <div className="p-3">
                 {loadingModal ? (
                   <div className="space-y-2">
                     {[1, 2, 3].map((i) => <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />)}
                   </div>
                 ) : medidorLogs.length === 0 ? (
-                  <p className="text-xs text-aco-claro rounded-lg border border-dashed border-linha p-3 text-center">
+                  <p className="text-xs text-aco rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-center">
                     Nenhum evento registrado.
                   </p>
                 ) : (
@@ -1887,11 +1909,12 @@ export default function DashboardPage() {
                     </div>
                   </div>
                 )}
+                </div>
               </section>
             </div>
 
             {/* Rodapé */}
-            <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-nevoa bg-white">
+            <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-300 bg-slate-50">
               {canEdit ? (
                 <button
                   onClick={handleDeleteRow}
@@ -1905,7 +1928,7 @@ export default function DashboardPage() {
               <div className="flex gap-2">
                 <button
                   onClick={closeModal}
-                  className="px-4 py-2 text-xs font-medium text-aco border border-linha rounded-lg hover:bg-nevoa transition-colors"
+                  className="px-4 py-2 text-xs font-medium text-aco bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
                 >
                   {canEdit ? "Cancelar" : "Fechar"}
                 </button>
@@ -1913,7 +1936,7 @@ export default function DashboardPage() {
                   <button
                     onClick={() => setDevolverAberto(true)}
                     disabled={saving}
-                    className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-aco border border-linha rounded-lg hover:bg-nevoa transition-colors disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors disabled:opacity-50"
                   >
                     <Undo2 size={13} />
                     Devolvido

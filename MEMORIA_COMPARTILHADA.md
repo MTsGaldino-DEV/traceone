@@ -319,3 +319,9 @@ números relevantes; não repetir todo o contexto ao usuário.
 
 - Material SAP no detalhe do medidor agora usa `SeletorMaterial` (`frontend/components/SeletorMaterial.tsx`): lista suspensa com busca por codigo/tipo/ligacao, teclado (setas, Enter, Esc fecha so a lista), valor por opcao e botao Limpar. Sem mudanca de regra. Nao testado no navegador.
 
+
+## Exclusao dos medidores de 2025 - 17/12/2026 (Claude)
+
+- Pedido de Matheus: excluir todos os medidores de 2025. Criterio: `medidores_list.data` (atribuicao) entre 2025-01-01 e 2025-12-31 = 231 linhas (226 PENDENTE, 5 DEVOLVIDO; datas 2025-04-16 a 2025-12-18). Nenhuma com servico_gdis ou reatribuicao.
+- Backup antes: `backup/medidores_2025_2026-12-17.json` (medidores_list, medidor_logs, medidor_devolucoes; fora do git). Exclusao por lista explicita de IDs, em lotes, via PostgREST. `medidores_list` foi de 25627 para 25396 linhas; zero com data em 2025.
+- Cascata: `medidor_devolucoes` (5) saiu junto. `medidor_logs` (236 linhas desses medidores) NAO saiu: continuam no banco apontando para IDs que nao existem mais, ou seja, a FK com CASCADE da migration 016 nao esta valendo no banco real. Pendencia: decidir se apaga esses logs orfaos (estao no backup) e conferir a FK real.
